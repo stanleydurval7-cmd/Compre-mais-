@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compras Mais</title>
+  <style>
+    :root { --bg:#111315; --card:#1b1f24; --text:#f3f5f7; --muted:#9aa4b2; --accent:#22c55e; --line:#2c333b; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding-bottom:92px; }
+    header { padding:16px; border-bottom:1px solid var(--line); display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    h1 { margin:0; font-size:1.15rem; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; }
+    input, select, button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:0.95rem; }
+    input[type="number"] { width:92px; }
+    button { cursor:pointer; }
+    button.primary { background:var(--accent); color:#07140c; font-weight:700; border:none; }
+    .tabs { display:flex; gap:6px; padding:0 16px 8px; overflow-x:auto; }
+    .tab { padding:8px 12px; border-radius:999px; border:1px solid var(--line); background:var(--card); font-size:0.85rem; white-space:nowrap; }
+    .tab.active { background:var(--text); color:var(--bg); font-weight:700; }
+    .list { padding:0 16px; display:flex; flex-direction:column; gap:8px; }
+    .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:grid; grid-template-columns:auto 1fr auto auto; gap:10px; align-items:center; }
+    .item.done .name { text-decoration:line-through; color:var(--muted); }
+    .meta { font-size:0.8rem; color:var(--muted); }
+    .footer { position:fixed; left:0; right:0; bottom:0; background:#0b0d0f; border-top:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .total { font-size:1.15rem; font-weight:700; color:var(--accent); }
+    .danger { color:#f87171; border-color:#7f1d1d; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Compras Mais</h1>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="saveFav">Salvar favorita</button>
+      <button id="loadFav">Carregar favorita</button>
+      <button id="clearDone" class="danger">Limpar marcados</button>
+    </div>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+
+  <form class="row" id="addForm">
+    <input id="name" placeholder="Item (ex: Arroz 5kg)" required style="flex:1;min-width:150px;" />
+    <select id="cat">
+      <option value="Alimentos">Alimentos</option>
+      <option value="Higiene Pessoal">Higiene Pessoal</option>
+      <option value="Limpeza">Limpeza</option>
+    </select>
+    <input id="qty" type="number" min="1" step="1" value="1" title="Quantidade" />
+    <input id="price" type="number" min="0" step="0.01" placeholder="R$" title="Preço unitário" />
+    <button class="primary" type="submit">Adicionar</button>
+  </form>
+
+  <div class="list" id="list"></div>
+
+  <div class="footer">
+    <div>
+      <div class="meta" id="subtotals"></div>
+      <div class="total" id="grandTotal">Total: R$ 0,00</div>
+    </div>
+    <button id="resetPrices">Zerar preços</button>
+  </div>
+
+  <script>
+    const CATS = ["Todas", "Alimentos", "Higiene Pessoal", "Limpeza"];
+    const KEY = "compras_mais_v1";
+    const FAV_KEY = "compras_mais_fav_v1";
+    let state = JSON.parse(localStorage.getItem(KEY) || "null") || {
+      activeCat: "Todas",
+      items: [
+        { id: 1, name: "Arroz 5kg", cat: "Alimentos", qty: 1, price: 0, done: false, low: true },
+        { id: 2, name: "Sabonete", cat: "Higiene Pessoal", qty: 3, price: 0, done: false, low: true },
+        { id: 3, name: "Sabão em pó", cat: "Limpeza", qty: 1, price: 0, done: false, low: true }
+      ]
+    };
+
+    const fmt = v => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+
+    function render() {
+      save();
+      const tabs = document.getElementById("tabs");
+      tabs.innerHTML = "";
+      CATS.forEach(c => {
+        const b = document.createElement("button");
+        b.className = "tab" + (state.activeCat === c ? " active" : "");
+        b.textContent = c;
+        b.onclick = () => { state.activeCat = c; render(); };
+        tabs.appendChild(b);
+      });
+
+      const list = document.getElementById("list");
+      list.innerHTML = "";
+      const visible = state.items.filter(i => state.activeCat === "Todas" || i.cat === state.activeCat);
+
+      visible.forEach(item => {
+        const el = document.createElement("div");
+        el.className = "item" + (item.done ? " done" : "");
+        el.innerHTML = `
+          <input type="checkbox" ${item.done ? "checked" : ""} title="Marcar comprado" />
+          <div>
+            <div class="name">${item.name}</div>
+            <div class="meta">${item.cat} · ${item.qty}x ${fmt(item.price)} = <strong>${fmt(item.qty * item.price)}</strong></div>
+          </div>
+          <label class="meta" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" ${item.low ? "checked" : ""} title="Acabando" /> Acabando
+          </label>
+          <button class="danger" title="Excluir">✕</button>
+        `;
+        const [chkDone, chkLow] = el.querySelectorAll('input[type="checkbox"]');
+        chkDone.onchange = () => { item.done = chkDone.checked; render(); };
+        chkLow.onchange = () => { item.low = chkLow.checked; render(); };
+        el.querySelector("button").onclick = () => {
+          state.items = state.items.filter(x => x.id !== item.id);
+          render();
+        };
+        list.appendChild(el);
+      });
+
+      const sums = { Alimentos: 0, "Higiene Pessoal": 0, Limpeza: 0 };
+      let total = 0;
+      state.items.forEach(i => {
+        const sub = (Number(i.qty) || 0) * (Number(i.price) || 0);
+        if (sums[i.cat] !== undefined) sums[i.cat] += sub;
+        total += sub;
+      });
+      document.getElementById("subtotals").textContent =
+        `Alim: ${fmt(sums.Alimentos)} · Hig: ${fmt(sums["Higiene Pessoal"])} · Limp: ${fmt(sums.Limpeza)}`;
+      document.getElementById("grandTotal").textContent = `Total: ${fmt(total)}`;
+    }
+
+    document.getElementById("addForm").onsubmit = e => {
+      e.preventDefault();
+      const name = document.getElementById("name").value.trim();
+      if (!name) return;
+      state.items.push({
+        id: Date.now(),
+        name,
+        cat: document.getElementById("cat").value,
+        qty: Math.max(1, parseInt(document.getElementById("qty").value, 10) || 1),
+        price: Math.max(0, parseFloat(document.getElementById("price").value) || 0),
+        done: false,
+        low: false
+      });
+      document.getElementById("name").value = "";
+      document.getElementById("price").value = "";
+      render();
+    };
+
+    document.getElementById("saveFav").onclick = () => {
+      const fav = state.items.map(({ id, name, cat, qty, price, low }) => ({ id, name, cat, qty, price, done: false, low }));
+      localStorage.setItem(FAV_KEY, JSON.stringify(fav));
+      alert("Lista favorita salva no aparelho.");
+    };
+
+    document.getElementById("loadFav").onclick = () => {
+      const fav = JSON.parse(localStorage.getItem(FAV_KEY) || "null");
+      if (!fav) return alert("Nenhuma lista favorita salva ainda.");
+      state.items = fav.map(x => ({ ...x, done: false }));
+      render();
+    };
+
+    document.getElementById("clearDone").onclick = () => {
+      state.items = state.items.filter(i => !i.done);
+      render();
+    };
+
+    document.getElementById("resetPrices").onclick = () => {
+      state.items.forEach(i => { i.price = 0; i.done = false; });
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
