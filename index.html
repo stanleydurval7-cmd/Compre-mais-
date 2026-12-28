@@ -26,6 +26,8 @@
     .total { font-size:1.15rem; font-weight:700; color:var(--accent); }
     .danger { color:#f87171; border-color:#7f1d1d; }
   </style>
+  <link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#111111">
 </head>
 <body>
   <header>
@@ -172,5 +174,11 @@
 
     render();
   </script>
-</body>
+</body> <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js');
+    });
+  }
+</script>
 </html>
